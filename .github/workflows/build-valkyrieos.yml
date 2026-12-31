@@ -1,0 +1,42 @@
+name: Build ValkyrieOS
+on:
+  workflow_dispatch:
+    inputs:
+      image_url:
+        description: "Image link(s), space-separated if split"
+        required: true
+      panvk_url:
+        description: "Optional PanVK link (leave empty)"
+        required: false
+        default: ""
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip builder
+        run: unzip -o ValkyrieOS-builder.zip
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af || true
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static binfmt-support parted dosfstools exfatprogs \
+            ntfs-3g e2fsprogs zerofree xz-utils p7zip-full unzip rsync imagemagick python3-pil
+      - name: Build image
+        env:
+          IMAGE_URL: ${{ inputs.image_url }}
+          PANVK_URL: ${{ inputs.panvk_url }}
+        run: sudo --preserve-env=IMAGE_URL,PANVK_URL bash scripts/customize_img.sh
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="valkyrieos-$(date -u +%Y%m%d)-${{ github.run_number }}"
+          gh release create "$TAG" /mnt/valkyrie/out/* --target "$GITHUB_SHA" \
+            --title "ValkyrieOS RK3326 $TAG" --notes "Verify with SHA256SUMS."
